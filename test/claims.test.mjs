@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { id, MaxUint256 as MAX, ZeroAddress as ZERO } from 'ethers'
+import { id, Interface, MaxUint256 as MAX, ZeroAddress as ZERO } from 'ethers'
 import { artifacts } from '../lib/build.mjs'
 import { abi, directions, encodeSelected, readPairs } from '../lib/claims.mjs'
 import { world, C, D, R, O, method } from '../lib/evm.mjs'
@@ -291,6 +291,26 @@ test('repeated IDs in a batch are separate claims', async () => {
     [7n, 7n],
   )
   assert.equal(await w.available(true, 7, w.controller.at), 0n)
+})
+
+test('self-contained claim logs identify the epoch but cannot separate a compact marker from Deposit', async () => {
+  const events = new Interface([
+    'event DepositSharesClaimed(address indexed controller, uint256 indexed epochId, uint256 assets, uint256 shares)',
+    'event AsyncDepositSharesClaimed(address indexed controller, address indexed receiver, uint256 indexed epochId, uint256 assets, uint256 shares)',
+  ])
+  const w = await world()
+  await w.seed(true, 7, 40)
+  const [transfer, deposit, marker] = (await w.claim(true, 7, 30)).logs
+  const claimed = { ...marker, ...events.encodeEventLog('DepositSharesClaimed', [C, 7, 30, 30]) }
+  const asyncClaimed = {
+    ...marker, index: 3, ...events.encodeEventLog('AsyncDepositSharesClaimed', [C, R, 7, 30, 30]),
+  }
+  const native = [transfer, deposit, claimed, asyncClaimed]
+  assert.equal(events.parseLog(claimed).args.epochId, 7n)
+  assert.equal(events.parseLog(asyncClaimed).args.receiver, R)
+  assert.deepEqual(readPairs(native, w.v.at), [])
+  assert.throws(() => readPairs([...native, { ...marker, index: 4 }], w.v.at), /unrecognized log/)
+  assert.equal(readPairs([transfer, deposit, marker], w.v.at)[0].requestId, 7n)
 })
 
 test('no inference across missing logs, wrong emitters, malformed data or receipts', async () => {

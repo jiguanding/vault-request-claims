@@ -66,7 +66,7 @@ These are local teaching fixtures. They include unrestricted setup functions, a 
 ## Questions for implementers
 
 1. In your vault, can one controller hold two independently payable nonzero IDs at the same time? What chooses the next one today?
-2. Can the vault emit the ID immediately after the settlement event? If that ordering is impractical, which log intervenes, and where is it emitted?
+2. Does a claim event already identify the request? If so, which fields do consumers use? Would inserting a marker after settlement break an existing log sequence? See the [compatibility example](./PRIOR-ART.md#existing-claim-events).
 
 ## License
 

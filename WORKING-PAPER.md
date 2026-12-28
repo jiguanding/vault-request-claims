@@ -91,7 +91,7 @@ Suppose 30 shares are ready when the controller prepares a redemption and anothe
 
 ### Why place the ID in a separate log?
 
-The existing events have no request ID. A single indexed ID alongside the settlement event keeps the amounts in one place. This costs one additional log and requires control over event ordering. In a batch, matching by amount, address or transaction hash alone is ambiguous. The next-log rule also works when a contract makes several claims in one call.
+The ERC-4626 `Deposit` and `Withdraw` events have no request ID. A single indexed ID alongside the settlement event keeps the amounts in one place. This costs one additional log and requires control over event ordering. In a batch, matching by amount, address or transaction hash alone is ambiguous. The next-log rule also works when a contract makes several claims in one call.
 
 ### Why allow whole-balance claims?
 
@@ -100,6 +100,14 @@ A vault may calculate fees or distribute a rounding remainder only once per posi
 ## Backwards Compatibility
 
 The ordinary claim functions keep their selection rules. They see the same remaining balances as the new functions. This proposal changes neither request creation nor the existing preview and limit functions. A vault that aggregates every request under ID zero gains no selection capability. A vault committed to strict claim ordering can omit the extension. Existing functions with matching signatures can opt in after satisfying the behavioral and receipt requirements.
+
+### Existing claim events
+
+Some vaults already emit a self-contained claim event with the request ID and amounts. A consumer can decode that event by vault address, signature and indexed fields without consulting a neighboring log. Count one event family for each claim history. A settlement and its claim event describe the same credit.
+
+Consider a vault that emits `Deposit → A → B`, where A and B are existing claim events. Inserting a marker after `Deposit` could break a consumer that expects A there. Appending a new self-contained event after B preserves the existing sequence. Appending `ClaimRequestId` there, however, produces an invalid pair. A decoder must never scan back over A and B to find a settlement.
+
+If the existing sequence must remain intact, retain it on that path and leave the corresponding extension unadvertised. A separate receipt format carrying its own amounts and ID would need distinct discovery semantics. See the [worked example](./PRIOR-ART.md#existing-claim-events).
 
 ## Test Cases
 
