@@ -32,6 +32,22 @@ contract Controller {
         return first + v.claimDeposit(b, amount, receiver, address(this));
     }
 
+    // Read both balances after the first claim without adding logs to the receipt.
+    function payTwo(
+        address vault,
+        address alice,
+        address bob,
+        uint256 firstId,
+        uint256 secondId,
+        uint256 amount
+    ) external onlyOwner returns (uint256 firstLeft, uint256 secondLeft) {
+        IDepositClaimById v = IDepositClaimById(vault);
+        v.claimDeposit(firstId, amount, alice, address(this));
+        firstLeft = IGeneric(vault).claimableDepositRequest(firstId, address(this));
+        secondLeft = IGeneric(vault).claimableDepositRequest(secondId, address(this));
+        v.claimDeposit(secondId, amount, bob, address(this));
+    }
+
     function guarded(
         address vault,
         bool dep,

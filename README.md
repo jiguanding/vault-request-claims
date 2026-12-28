@@ -14,6 +14,19 @@ The two successful calls produce byte-identical `Deposit` logs. The contract in 
 
 Read the [working paper](./WORKING-PAPER.md) for the exact rules and [implementation survey](./PRIOR-ART.md) for the existing four-argument ABI and other designs.
 
+## Which request paid Alice?
+
+The [Ethereum Magicians discussion](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996) compares two batches. Each starts with 40 assets at ID 7 and 40 at ID 9. Alice receives 30 shares first, then Bob receives 30. Only the order of the two IDs changes.
+
+| IDs in call order | Assets left at 7 and 9 after Alice | Assets left at 7 and 9 after Bob |
+| --- | --- | --- |
+| 9, 7 | 40, 10 | 10, 10 |
+| 7, 9 | 10, 40 | 10, 10 |
+
+The test controller reads the two balances between calls. These intermediate values are available to the test. An indexer with only the standard `Transfer` and `Deposit` logs and the final balances sees the same result in both runs. The calldata differs, and the proposed `ClaimRequestId` events distinguish the two assignments in the full receipt.
+
+After installing dependencies, run `node --test --test-name-pattern="two receivers" test/claims.test.mjs` to reproduce this case.
+
 ## Try it
 
 Use Node.js 22.13 or newer with npm. This repository contains no live endpoints or funded accounts.

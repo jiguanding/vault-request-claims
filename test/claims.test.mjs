@@ -249,6 +249,39 @@ test('single receipt with two indistinguishable Deposit events, reversed order',
   assert.equal(await balance(w.share, R), 60n)
 })
 
+test('two receivers, same standard logs and final balances, different request assignments', async () => {
+  const alice = R, bob = D
+  const deposit = abi.getEvent('Deposit').topicHash
+  const transfer = id('Transfer(address,address,uint256)')
+  async function batch(first, second) {
+    const w = await world()
+    const c = w.controller.at
+    for (const key of [7, 9]) await w.seed(true, key, 40, c)
+    const { data, result, logs } = await w.controller.send('payTwo', [
+      w.v.at, alice, bob, first, second, 30,
+    ])
+    // The final balances alone cannot detect a swap. Check the debit before Bob's claim.
+    const afterAlice = w.controller.iface.decodeFunctionResult('payTwo', result)
+    assert.deepEqual([...afterAlice], [10n, 40n]) // In call order, first ID then second ID.
+    assert.equal(await w.available(true, 7, c), 10n)
+    assert.equal(await w.available(true, 9, c), 10n)
+    assert.equal(await balance(w.share, alice), 30n)
+    assert.equal(await balance(w.share, bob), 30n)
+    const pairs = readPairs(logs, w.v.at)
+    assert.deepEqual(
+      pairs.map((p) => [p.controller, p.receiver, p.requestId, p.assets, p.shares]),
+      [[c, alice, BigInt(first), 30n, 30n], [c, bob, BigInt(second), 30n, 30n]],
+    )
+    const standard = logs.filter((l) => [transfer, deposit].includes(l.topics[0]))
+    assert.deepEqual(standard.map((l) => l.topics[0]), [transfer, deposit, transfer, deposit])
+    return { data, standard }
+  }
+  const a = await batch(9, 7)
+  const b = await batch(7, 9)
+  assert.notEqual(a.data, b.data)
+  assert.deepEqual(a.standard, b.standard)
+})
+
 test('repeated IDs in a batch are separate claims', async () => {
   const w = await world()
   await w.seed(true, 7, 60, w.controller.at)
