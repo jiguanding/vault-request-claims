@@ -1,0 +1,29 @@
+# What is already implemented?
+
+The [rationale of ERC-7540](https://eips.ethereum.org/EIPS/eip-7540#including-request-ids-but-not-including-a-claim-by-id-method) leaves room for claims against a nonzero request ID. The original discussion also considered [separate claim methods and events](https://ethereum-magicians.org/t/eip-7540-asynchronous-erc-4626-tokenized-vaults/16153/15). Both the idea and the four-argument signatures have precedents.
+
+## Three different choices of input
+
+| Source at a fixed revision | Caller specifies | Consequence for integration |
+| --- | --- | --- |
+| Plether [interface](https://github.com/Plether-Fi/plether-core/blob/5b84a82e8197fa9ba98c39c07eeda4e48067c39f/packages/perps/src/interfaces/IAsyncTrancheVault.sol#L109-L133) and [entry points](https://github.com/Plether-Fi/plether-core/blob/5b84a82e8197fa9ba98c39c07eeda4e48067c39f/packages/perps/src/TrancheVault.sol#L999-L1069) | ID, amount, receiver, controller | Both signatures match this paper. Its ordinary deposit path selects the controller's head. |
+| Altitude [deposit](https://github.com/AltitudeDP/HedgeFundCore/blob/e67b18bc16aa4ee92ac0f9dd135392d4306b4c41/src/HedgeFund.sol#L157-L164) and [redemption](https://github.com/AltitudeDP/HedgeFundCore/blob/e67b18bc16aa4ee92ac0f9dd135392d4306b4c41/src/HedgeFund.sol#L231-L239) | ID alone, or ID, receiver, controller | The implementation reads the amount on chain. These arguments cannot encode a smaller fixed debit. |
+| Pharos [deposit](https://github.com/ZengLLQ/pharos-vault/blob/c1693dec22d61fde9a9f07ef2d892f047ab5572f/src/vault/PharosVault.sol#L368-L379) and [redemption](https://github.com/ZengLLQ/pharos-vault/blob/c1693dec22d61fde9a9f07ef2d892f047ab5572f/src/vault/PharosVault.sol#L441-L452), Bulla [redemption interface](https://github.com/bulla-network/factoring-contracts/blob/f4e3b2c71bfc75a1c737133c56058b4141334ab4/contracts/interfaces/ITrancheVault.sol#L333) | ID and receiver | Neither a separate controller nor an exact input is present in those signatures. |
+
+Plether is the closest example. It also publishes rich, implementation-specific logs after [deposits](https://github.com/Plether-Fi/plether-core/blob/5b84a82e8197fa9ba98c39c07eeda4e48067c39f/packages/perps/src/TrancheVault.sol#L1155-L1165) and [redemptions](https://github.com/Plether-Fi/plether-core/blob/5b84a82e8197fa9ba98c39c07eeda4e48067c39f/packages/perps/src/TrancheVault.sol#L1248-L1260). The [discovery code](https://github.com/Plether-Fi/plether-core/blob/5b84a82e8197fa9ba98c39c07eeda4e48067c39f/packages/perps/src/TrancheVault.sol#L321-L330) uses broader interfaces. A wallet could integrate those calls and events today with a custom adapter. The open question is whether several hosts and consumers benefit from the same two capability checks, precise rejection rules and compact receipt convention. A matching ABI alone is insufficient.
+
+## Where selection has little value
+
+[Centrifuge's base vault](https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/src/vaults/BaseVaults.sol#L23-L30) uses a zero request ID. A controller's aggregate balance has no second key to select. The [deposit](https://github.com/hopperlabsxyz/lagoon-v0/blob/eaf5681d10379f3a72634ef2a9a78f0a16cba2b6/src/v1.0.0/libraries/ERC7540Lib.sol#L628-L655) and [redemption](https://github.com/hopperlabsxyz/lagoon-v0/blob/eaf5681d10379f3a72634ef2a9a78f0a16cba2b6/src/v1.0.0/libraries/ERC7540Lib.sol#L781-L807) paths in this revision of Lagoon use a per-controller last ID. Distinct request numbers in a codebase do not establish that a controller can hold two independently claimable IDs. That question should be settled with maintainers before treating a project as a prospective implementer.
+
+## Related proposals
+
+* [ERC-8161](https://eips.ethereum.org/EIPS/eip-8161) moves pending balances between controllers. [ERC-7887](https://eips.ethereum.org/EIPS/eip-7887) specifies cancellation and recovery. This paper spends a settled entitlement.
+* [The epoch-based fixed-rate vault proposal](https://github.com/ethereum/ERCs/pull/2009) includes controller-level valuations. A controller-level quote does not choose an ID to debit.
+* [Making 7540 Fungible](https://ethereum-magicians.org/t/making-7540-fungible/28253) and [tokenized withdrawal claims](https://ethereum-magicians.org/t/erc-tokenizing-withdrawal-claims-for-async-4626-vaults/28529) explore representing rights as tokens. Here the original controller relationship is retained.
+* [ERC-7699](https://eips.ethereum.org/EIPS/eip-7699) is a precedent for associating a reference log with a transfer. In this proposal a pre-existing request ID follows the settlement event with strict adjacency. There is no dependency on that proposal.
+* [OpenZeppelin's epoch design discussion](https://github.com/OpenZeppelin/openzeppelin-contracts/issues/6447) illustrates the range of fulfillment designs. The debit rule here concerns observable balances and works with either stored balances or derived entitlements.
+
+## Scope of the search
+
+The review used the [ERCs tree at ceb9c40](https://github.com/ethereum/ERCs/tree/ceb9c40e2f788b61ae8e4bf2f508f4d7d5844fff/ERCS), public pull requests, Ethereum Magicians threads and selected source revisions. Text matches can miss different names and unpublished work. The links establish source-level precedents. No deployment, project endorsement or adoption of this proposal is implied.

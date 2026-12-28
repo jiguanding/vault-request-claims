@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: CC0-1.0
+pragma solidity ^0.8.20;
+
+import {IDepositClaimById, IRedeemClaimById} from "../../src/IRequestClaims.sol";
+
+interface IGeneric {
+    function claimableDepositRequest(uint256 id, address c) external view returns (uint256);
+    function deposit(uint256 amount, address receiver, address controller) external returns (uint256);
+}
+
+/// Local contract controller. The two calls below share a single transaction receipt.
+contract Controller {
+    address immutable owner = msg.sender;
+    modifier onlyOwner() {
+        require(msg.sender == owner);
+        _;
+    }
+
+    function defaultDeposit(address vault, uint256 n, address to) external onlyOwner returns (uint256) {
+        return IGeneric(vault).deposit(n, to, address(this));
+    }
+
+    function twice(
+        address vault,
+        address receiver,
+        uint256 a,
+        uint256 b,
+        uint256 amount
+    ) external onlyOwner returns (uint256) {
+        IDepositClaimById v = IDepositClaimById(vault);
+        uint256 first = v.claimDeposit(a, amount, receiver, address(this));
+        return first + v.claimDeposit(b, amount, receiver, address(this));
+    }
+
+    function guarded(
+        address vault,
+        bool dep,
+        uint256 id,
+        uint256 n,
+        address to,
+        uint256 minimum
+    ) external onlyOwner returns (uint256 out) {
+        out = dep
+            ? IDepositClaimById(vault).claimDeposit(id, n, to, address(this))
+            : IRedeemClaimById(vault).claimRedeem(id, n, to, address(this));
+        require(out >= minimum);
+    }
+
+    // What a wallet can already do if getter values are stable over the call.
+    function checkedDefault(
+        address vault,
+        uint256 id,
+        uint256 n,
+        address to
+    ) external onlyOwner returns (uint256 out) {
+        IGeneric v = IGeneric(vault);
+        uint256 beforeClaim = v.claimableDepositRequest(id, address(this));
+        out = v.deposit(n, to, address(this));
+        require(v.claimableDepositRequest(id, address(this)) + n == beforeClaim);
+    }
+}

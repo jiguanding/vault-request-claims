@@ -1,0 +1,60 @@
+# Asynchronous Vault Claims by Request ID
+
+**Working paper for discussion.** No number has been assigned.
+
+A controller wants to claim 30 assets from request 9. Requests 7 and 9 each have 40 ready. Both pay one share per asset. With the same vault state, a wallet can see the following outcomes.
+
+| Call | Shares received | Left at 7 | Left at 9 | ID in receipt |
+| --- | ---: | ---: | ---: | --- |
+| Ordinary deposit, oldest first | 30 | 10 | 40 | Unspecified |
+| Ordinary deposit with a balance check on 9 | 0, reverted | 40 | 40 | None |
+| `claimDeposit(9, 30, receiver, controller)` | 30 | 40 | 10 | 9 |
+
+The two successful calls produce byte-identical `Deposit` logs. The contract in the middle row can reject a debit against the wrong balance. It cannot select the other one.
+
+Read the [working paper](./WORKING-PAPER.md) for the exact rules and [implementation survey](./PRIOR-ART.md) for the existing four-argument ABI and other designs.
+
+## Try it
+
+Use Node.js 22.13 or newer with npm. This repository contains no live endpoints or funded accounts.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm run demo
+npm test
+npm run controls
+```
+
+The suite compiles local Solidity with solc 0.8.30, optimizer 200, Cancun. It executes on EthereumJS VM. The controls introduce three deliberate mistakes in memory and check which observations distinguish each one. With Foundry Anvil on the path, `npm run anvil` also runs the portable cases, a complete round trip and the batched receipt check against a fresh loopback-only instance. It shuts the instance down afterwards.
+
+## Integration surface
+
+| Choose a position by | Deposit | Redemption |
+| --- | --- | --- |
+| Exact input | Assets | Shares |
+| Output | Shares | Assets |
+| Existing asynchronous interface | `0xce3bbe50` | `0x620ee8e4` |
+| Additional interface | `0x51a2a29c` | `0x98d00408` |
+| Event preceding `ClaimRequestId` | `Deposit` | `Withdraw` |
+
+A wallet checks the **vault** at a consistent block, including [ERC-165](https://eips.ethereum.org/EIPS/eip-165) detection, the operator and vault interfaces, and the selected flow and extension. The [client example](./lib/claims.mjs) expects a callback that performs bounded interface queries. It builds calldata only. It does not sign, grant approvals, assess a vault or enforce a minimum output.
+
+A vault has to implement only the direction it advertises. Start with the [interfaces](./src/IRequestClaims.sol) or the compiler-generated JSON ABIs for [deposits](./abi/IDepositClaimById.json) and [redemptions](./abi/IRedeemClaimById.json). The [abstract example](./src/ClaimById.sol) shows where authorization, the debit and the settlement logs fit together for a dual-flow host. Both routes to the same balance need the same accounting and protection against reentry.
+
+## Test another implementation
+
+* Start with [the portable cases](./vectors/README.md). Compare the target key, the other key, the receiver's balance and the receipt. A matching return value alone misses the motivating failure.
+* [BalanceVault and CursorVault](./test/fixtures/Vaults.sol) inject pre-claim balances. They exercise partial and whole-balance policies with different ledger layouts. Their base discovery responses are test doubles.
+* [UnitVault](./test/fixtures/UnitVault.sol) starts with a local test asset and exercises requests, escrow, partial fulfillment and both claim paths. [The round trip](./lib/lifecycle.mjs) distinguishes the original owner, controller, operator and receiver.
+* [The contract controller](./test/fixtures/Controller.sol) demonstrates a minimum-output check, two claims in one transaction and a checked ordinary claim.
+
+These are local teaching fixtures. They include unrestricted setup functions, a synthetic unit price in the round trip, and a history scan for the ordinary path. They are unsuitable for real assets. The tests cover the proposed extension and selected interactions with the base interfaces. They do not certify a vault or establish third-party adoption.
+
+## Questions for implementers
+
+1. In your vault, can one controller hold two independently payable nonzero IDs at the same time? What chooses the next one today?
+2. Can the vault emit the ID immediately after the settlement event? If that ordering is impractical, which log intervenes, and where is it emitted?
+
+## License
+
+The original material in this repository is dedicated under [CC0 1.0](./LICENSE.md). Installed dependencies retain their own licenses.
