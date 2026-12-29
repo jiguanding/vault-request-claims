@@ -17,6 +17,11 @@ contract UnitAsset is ERC20("Local units", "UNIT") {
 /// explicitly moves some or all units out of Pending. The default path spends oldest first.
 /// Scanning the request history on the default path is only suitable for tiny test histories.
 contract UnitVault is ERC20("Local shares", "SHARE"), ClaimById {
+    event ClaimRequestId(uint256 indexed requestId);
+    function _afterSettlement(uint256 requestId) internal override {
+        emit ClaimRequestId(requestId);
+    }
+
     UnitAsset public immutable asset = new UnitAsset();
     uint256 private nextId = 1;
     struct Position {

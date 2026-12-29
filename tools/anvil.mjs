@@ -1,9 +1,8 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
 import { getAddress } from 'ethers'
 import assert from 'node:assert/strict'
-import { artifacts, compile, compilerVersion } from '../lib/build.mjs'
+import { artifacts, compilerVersion } from '../lib/build.mjs'
 import { cases, runCase } from '../lib/vectors.mjs'
 import { readPairs } from '../lib/claims.mjs'
 import { lifecycle } from '../lib/lifecycle.mjs'
@@ -125,7 +124,7 @@ try {
     return { v, asset, share, C, R, O }
   }
   for (const row of cases) {
-    const r = await runCase(row, create)
+    const r = await runCase(row, create, { marker: true })
     console.log(row.key, r.ok ? 'success' : 'revert', 'matched')
   }
   const unit = await deploy(artifacts().UnitVault)
@@ -152,13 +151,11 @@ try {
   assert.equal(result.logs[1].data, result.logs[4].data)
   console.log('batch with two identical Deposit logs and IDs 9, 7 matched')
 
-  // A/B: change only the two emit statements in the in-memory reference source.
-  const src = readFileSync(new URL('../src/ClaimById.sol', import.meta.url), 'utf8')
-  const noTag = compile({ 'src/ClaimById.sol': src.replaceAll('emit ClaimRequestId(requestId);', '') })
+  // Same claim path, with and without the optional receipt marker.
   for (const dep of [true, false]) {
     const gas = []
-    for (const build of [noTag, artifacts()]) {
-      const { v } = await create('BalanceVault', build)
+    for (const kind of ['PlainBalanceVault', 'BalanceVault']) {
+      const { v } = await create(kind)
       await v.send('seed', [dep, 9, C, 40, 0, 1, 1])
       const r = await v.send(dep ? 'claimDeposit' : 'claimRedeem', [9, 30, R, C])
       assert.equal(r.value, 30n)

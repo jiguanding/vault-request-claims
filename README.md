@@ -2,9 +2,11 @@
 
 **Working paper for discussion.** No number has been assigned.
 
+**Revision following [Carlos’s question](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/2).** The proposed interfaces specify which position a call spends. The earlier adjacent `ClaimRequestId` marker is now a separate experiment. Existing claim events can stay in place. [Four local tests on Plether](./examples/plether/README.md) compare queue order, exact input, a full claim and receiver policy.
+
 A controller wants to claim 30 assets from request 9. Requests 7 and 9 each have 40 ready. Both pay one share per asset. With the same vault state, a wallet can see the following outcomes.
 
-| Call | Shares received | Left at 7 | Left at 9 | ID in receipt |
+| Call | Shares received | Left at 7 | Left at 9 | ID in this fixture’s receipt |
 | --- | ---: | ---: | ---: | --- |
 | Ordinary deposit, oldest first | 30 | 10 | 40 | Unspecified |
 | Ordinary deposit with a balance check on 9 | 0, reverted | 40 | 40 | None |
@@ -16,6 +18,8 @@ Read the [working paper](./WORKING-PAPER.md) for the exact rules and [implementa
 
 ## Which request paid Alice?
 
+This example uses a local vault that allows third-party receivers. Plether at the tested revision requires the controller to receive the shares.
+
 The [Ethereum Magicians discussion](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996) compares two batches. Each starts with 40 assets at ID 7 and 40 at ID 9. Alice receives 30 shares first, then Bob receives 30. Only the order of the two IDs changes.
 
 | IDs in call order | Assets left at 7 and 9 after Alice | Assets left at 7 and 9 after Bob |
@@ -23,7 +27,7 @@ The [Ethereum Magicians discussion](https://ethereum-magicians.org/t/matching-er
 | 9, 7 | 40, 10 | 10, 10 |
 | 7, 9 | 10, 40 | 10, 10 |
 
-The test controller reads the two balances between calls. These intermediate values are available to the test. An indexer with only the standard `Transfer` and `Deposit` logs and the final balances sees the same result in both runs. The calldata differs, and the proposed `ClaimRequestId` events distinguish the two assignments in the full receipt.
+The test controller reads the two balances between calls. These intermediate values are available to the test. An indexer with only the standard `Transfer` and `Deposit` logs and the final balances sees the same result in both runs. The calldata differs, and the experimental `ClaimRequestId` events distinguish the two assignments in the full receipt.
 
 After installing dependencies, run `node --test --test-name-pattern="two receivers" test/claims.test.mjs` to reproduce this case.
 
@@ -38,7 +42,7 @@ npm test
 npm run controls
 ```
 
-The suite compiles local Solidity with solc 0.8.30, optimizer 200, Cancun. It executes on EthereumJS VM. The controls introduce three deliberate mistakes in memory and check which observations distinguish each one. With Foundry Anvil on the path, `npm run anvil` also runs the portable cases, a complete round trip and the batched receipt check against a fresh loopback-only instance. It shuts the instance down afterwards.
+The suite compiles local Solidity with solc 0.8.30, optimizer 200, Cancun. It executes on EthereumJS VM. The controls compare two deliberate mistakes with a valid claim that emits no marker. With Foundry Anvil on the path, `npm run anvil` also runs the portable cases, a complete round trip and the batched receipt check against a fresh loopback-only instance. It shuts the instance down afterwards.
 
 ## Integration surface
 
@@ -48,7 +52,7 @@ The suite compiles local Solidity with solc 0.8.30, optimizer 200, Cancun. It ex
 | Output | Shares | Assets |
 | Existing asynchronous interface | `0xce3bbe50` | `0x620ee8e4` |
 | Additional interface | `0x51a2a29c` | `0x98d00408` |
-| Event preceding `ClaimRequestId` | `Deposit` | `Withdraw` |
+| Settlement event | `Deposit` | `Withdraw` |
 
 A wallet checks the **vault** at a consistent block, including [ERC-165](https://eips.ethereum.org/EIPS/eip-165) detection, the operator and vault interfaces, and the selected flow and extension. The [client example](./lib/claims.mjs) expects a callback that performs bounded interface queries. It builds calldata only. It does not sign, grant approvals, assess a vault or enforce a minimum output.
 
@@ -66,7 +70,7 @@ These are local teaching fixtures. They include unrestricted setup functions, a 
 ## Questions for implementers
 
 1. In your vault, can one controller hold two independently payable nonzero IDs at the same time? What chooses the next one today?
-2. Does a claim event already identify the request? If so, which fields do consumers use? Would inserting a marker after settlement break an existing log sequence? See the [compatibility example](./PRIOR-ART.md#existing-claim-events).
+2. Does a claim event already identify the request? If so, which fields do consumers use? Would you need a separate, common receipt format even if your wallet could already select the ID? See the [compatibility example](./PRIOR-ART.md#existing-claim-events).
 
 ## License
 

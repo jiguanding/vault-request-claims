@@ -12,8 +12,8 @@ function variant(path, before, after) {
   assert.ok(original.includes(before))
   return compile({ [path]: original.replaceAll(before, after) })
 }
-async function sample(build, byOperator = false) {
-  const w = await world('BalanceVault', 3, build)
+async function sample(build, byOperator = false, kind = 'BalanceVault') {
+  const w = await world(kind, 3, build)
   for (const id of [7, 9]) await w.seed(true, id, 40)
   if (byOperator) await w.v.send('setOperator', [O, true])
   const r = await w.claim(true, 9, 30, R, C, byOperator ? O : C)
@@ -35,10 +35,10 @@ assert.deepEqual(defaulted.logs, good.logs)
 assert.deepEqual([defaulted.id7, defaulted.id9], [10n, 40n])
 console.log('Wrong key detected only by balance checks. All logs, including the ID, match.')
 
-const untagged = await sample(variant(core, 'emit ClaimRequestId(requestId);', ''))
+const untagged = await sample(undefined, false, 'PlainBalanceVault')
 assert.deepEqual([untagged.id7, untagged.id9], [40n, 10n])
 assert.equal(untagged.pairs.length, 0)
-console.log('Omitted ID detected by receipt checks. Both balances match.')
+console.log('Selection succeeds without a marker. The receipt alone leaves the ID unspecified.')
 
 const mislabeled = await sample(
   variant(

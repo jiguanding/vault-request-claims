@@ -9,7 +9,7 @@
 3. Use `price` as output numerator and input denominator, default `[1,1]`. Round down for this fixture. The `balance` model allows partial claims. The `cursor` model requires the whole currently ready amount. The paper prescribes neither a specific rate nor a universal rounding formula.
 4. Move `release` units from pending to ready if present. The chosen `amount` is already fixed. For `operator`, C authorizes O. For `revoked`, C authorizes O and revokes O before execution. In either case O calls. Otherwise C calls.
 5. Execute the method for `side` with `(select ?? id, amount, R, C)`. Compare the output and the receiver's increase to `output`. A null output means a revert with no surviving claim logs or balance changes. Check `left` at the original `id`, plus the untouched 40 at ID 7 and the residual pending amount.
-6. On success, check the settlement and ID log as a pair. A delegated deposit records C first. A delegated redemption records O first and C third. Inspect the whole receipt in order, including logs from other contracts.
+6. On success, check the vault’s settlement event and its fields. A delegated deposit records C first. A delegated redemption records O first and C third. The core check accepts a settlement with or without additional events.
 
 ## What the cases distinguish
 
@@ -29,5 +29,9 @@ D7 selects `2^200 + 9` while only 9 is funded. R7 funds `2^200 + 7` alongside 7 
 [The adapter](../lib/vectors.mjs) documents the required observations. The fixture-specific `seed` and `release` calls are conveniences for producing an initial state. Replace them with the host's own request and fulfillment machinery. Use only cases whose initial states and pricing policies the host can represent. Remap IDs consistently if the host allocates them.
 
 ## Receipt conventions
+
+The wire examples also exercise an **experimental** `ClaimRequestId(uint256 indexed requestId)` event. In this experiment only, each successful scoped call emits one marker immediately after its settlement with no intervening call. Both logs come from the same vault. Parse the unfiltered ordered receipt with [readPairs](../lib/claims.mjs) only for a known user of this convention. An empty result says nothing about which position was charged.
+
+For an isolated call the default `runCase(row, make)` checks the core, including its single settlement, without assuming any particular log position. Pass `{ marker: true }` as the third argument to additionally check the experimental pair. The same ERC-165 answers work in both tests.
 
 Wire log `index` values are local zero-based offsets in the sample. JSON-RPC `logIndex` values may start higher. Keep the original order. The pair's first log contains the financial amounts. Its companion contains a single indexed ID. Do not sum the pair as two settlements or collapse repeated IDs. Store a transaction and log location for each observation, and account for chain reorganizations.

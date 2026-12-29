@@ -1,18 +1,5 @@
 [
   {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "uint256",
-        "name": "requestId",
-        "type": "uint256"
-      }
-    ],
-    "name": "ClaimRequestId",
-    "type": "event"
-  },
-  {
     "inputs": [
       {
         "internalType": "uint256",

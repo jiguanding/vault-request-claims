@@ -29,7 +29,7 @@ abstract contract ClaimById is IDepositClaimById, IRedeemClaimById {
     ) external virtual returns (uint256 shares) {
         shares = _execute(true, requestId, assets, receiver, controller);
         emit Deposit(controller, receiver, assets, shares);
-        emit ClaimRequestId(requestId);
+        _afterSettlement(requestId);
     }
 
     function claimRedeem(
@@ -40,8 +40,11 @@ abstract contract ClaimById is IDepositClaimById, IRedeemClaimById {
     ) external virtual returns (uint256 assets) {
         assets = _execute(false, requestId, shares, receiver, controller);
         emit Withdraw(msg.sender, receiver, controller, assets, shares);
-        emit ClaimRequestId(requestId);
+        _afterSettlement(requestId);
     }
+
+    /// Optional receipt experiment used by some fixtures. The core adds no log.
+    function _afterSettlement(uint256 requestId) internal virtual {}
 
     function _execute(
         bool depositSide,
@@ -65,7 +68,7 @@ abstract contract ClaimById is IDepositClaimById, IRedeemClaimById {
     ) internal view virtual returns (uint256);
 
     /// Apply the host's limits, charge only this position before interacting, and deliver
-    /// its proceeds. Return the actual output. The caller emits the two settlement logs.
+    /// its proceeds. Return the actual output. The caller emits the settlement event.
     function _settle(
         bool depositSide,
         uint256 id,

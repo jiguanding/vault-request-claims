@@ -465,7 +465,7 @@ for (const kind of kinds)
 
 for (const row of cases)
   test('portable vector ' + row.key, async () => {
-    await runCase(row)
+    await runCase(row, undefined, { marker: true })
   })
 test('public ABI and raw-log examples reproduce byte for byte', async () => {
   const stored = JSON.parse(readFileSync(new URL('../vectors/wire.json', import.meta.url), 'utf8'))
@@ -475,4 +475,65 @@ test('public ABI and raw-log examples reproduce byte for byte', async () => {
 test('request through delivery, both ways, with interleaved generic claims', async () => {
   const w = await world('UnitVault')
   await lifecycle({ ...w, C, D, O, R })
+})
+
+const plain = async () => ({ ...(await world('PlainBalanceVault')), C, R, O })
+
+test('the two core ABIs promise no request marker', () => {
+  for (const type of ['IDepositClaimById', 'IRedeemClaimById'])
+    assert.deepEqual(artifacts()[type].abi.map((item) => item.type), ['function'])
+})
+
+test('selection vectors also work when the vault emits only the base settlement', async () => {
+  for (const row of cases.filter((row) => row.model === 'balance')) {
+    const receipt = await runCase(row, plain)
+    if (receipt.ok) {
+      const name = row.side === 'deposit' ? 'Deposit' : 'Withdraw'
+      assert.equal(receipt.logs.at(-1).topics[0], abi.getEvent(name).topicHash)
+    }
+  }
+  await assert.rejects(runCase(cases.find((row) => row.key === 'D1'), plain, { marker: true }), /D1/)
+})
+
+for (const dep of [true, false])
+  test(method(dep) + ' has the same ERC-165 answer and debit with either receipt', async () => {
+    const side = dep ? 'deposit' : 'redeem'
+    const observations = []
+    for (const kind of ['PlainBalanceVault', 'BalanceVault']) {
+      const w = await world(kind)
+      for (const key of [7, 9]) await w.seed(dep, key, 40)
+      const data = await encodeSelected(side, 9n, 30n, R, C, w.supports)
+      const r = await w.claim(dep, 9, 30)
+      assert.equal(r.ok, true)
+      assert.equal(r.data, data)
+      const tagged = kind === 'BalanceVault'
+      const pairs = readPairs(r.logs, w.v.at)
+      assert.deepEqual(pairs.map((p) => p.requestId), tagged ? [9n] : [])
+      const left = [await w.available(dep, 7), await w.available(dep, 9)]
+      assert.deepEqual(left, [40n, 10n])
+      observations.push({ data, result: r.value, left, logs: tagged ? r.logs.slice(0, -1) : r.logs })
+    }
+    assert.deepEqual(observations[0], observations[1])
+  })
+
+test('the isolated core check accepts trailing native logs and still counts settlements', async () => {
+  const row = cases.find((r) => r.key === 'D1')
+  const custom = new Interface(['event NativeCredit(uint256 indexed epoch, uint256 amount)'])
+  function adapter(duplicate) {
+    return async () => {
+      const w = await plain()
+      const original = w.v.call
+      w.v.call = async (...args) => {
+        const result = await original(...args)
+        const base = result.logs.at(-1)
+        const extra = duplicate ? base : custom.encodeEventLog('NativeCredit', [9, 30])
+        result.logs.push({ ...extra, address: w.v.at, index: result.logs.length })
+        return result
+      }
+      return w
+    }
+  }
+  // Synthetic receipt variations, independent of the Plether integration.
+  await runCase(row, adapter(false))
+  await assert.rejects(runCase(row, adapter(true)), /D1/)
 })

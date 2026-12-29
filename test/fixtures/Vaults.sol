@@ -120,7 +120,7 @@ abstract contract Fixture {
 }
 
 // A mutable balance with partial claims. Generic calls use an explicitly selected default.
-contract BalanceVault is ClaimById, Fixture {
+contract PlainBalanceVault is ClaimById, Fixture {
     mapping(bool => mapping(uint256 => mapping(address => uint256))) private ready;
     mapping(bool => mapping(address => uint256)) public head;
     constructor(uint8 mask) Fixture(mask) {}
@@ -160,9 +160,19 @@ contract BalanceVault is ClaimById, Fixture {
     }
 }
 
+// Same selection, authorization and accounting. Only the receipt differs.
+contract BalanceVault is PlainBalanceVault {
+    event ClaimRequestId(uint256 indexed requestId);
+    constructor(uint8 mask) PlainBalanceVault(mask) {}
+    function _afterSettlement(uint256 requestId) internal override {
+        emit ClaimRequestId(requestId);
+    }
+}
+
 // Separate claim implementation. Derive availability from cumulative allocation and consumption.
 // Each successful claim consumes the entire current allocation remaining on one key.
 contract CursorVault is Fixture, IDepositClaimById, IRedeemClaimById {
+    event ClaimRequestId(uint256 indexed requestId);
     struct Position {
         uint256 allocated;
         uint256 consumed;

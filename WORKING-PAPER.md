@@ -4,7 +4,7 @@ Working paper for discussion · No ERC number assigned
 
 ## Abstract
 
-An [ERC-7540](https://eips.ethereum.org/EIPS/eip-7540) vault can report a claimable balance for each request ID. Its ordinary claim functions leave the choice of ID to the vault. This proposal lets a controller or its operator spend an exact amount from one nonzero ID. A log next to the settlement event identifies the ID that was charged. Vaults can support deposits, redemptions, or both.
+An [ERC-7540](https://eips.ethereum.org/EIPS/eip-7540) vault can report a claimable balance for each request ID. Its ordinary claim functions leave the choice of ID to the vault. This proposal lets a controller or its operator spend an exact amount from one nonzero ID. The call reverts if that ID alone cannot cover the amount. Vaults can keep existing claim events. A vault can support deposits, redemptions, or both.
 
 ## Motivation
 
@@ -12,7 +12,7 @@ A controller has 40 assets claimable under ID 7 and another 40 under ID 9. Both 
 
 A vault that takes the oldest balance first can deliver exactly 30 shares and emit exactly the `Deposit` event the controller expected. The remaining balances are 10 and 40. The controller wanted 40 and 10.
 
-A contract can read ID 9 before and after the call and revert if the debit is wrong. It still cannot tell this vault to leave ID 7 alone and deliver the shares from ID 9. Off chain, an accountant looking at two identical settlement events in a batch has the same problem in reverse. Which request did each event settle?
+A contract can read ID 9 before and after the call and revert if the debit is wrong. It still cannot tell this vault to leave ID 7 alone and deliver the shares from ID 9. The [rationale of ERC-7540](https://eips.ethereum.org/EIPS/eip-7540#including-request-ids-but-not-including-a-claim-by-id-method) explicitly leaves room for a separate method for nonzero IDs.
 
 ## Specification
 
@@ -21,16 +21,12 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 ### Interfaces
 
 ```solidity
-interface IClaimRequestEvents {
-    event ClaimRequestId(uint256 indexed requestId);
-}
-
-interface IDepositClaimById is IClaimRequestEvents {
+interface IDepositClaimById {
     function claimDeposit(uint256 requestId, uint256 assets, address receiver, address controller)
         external returns (uint256 shares);
 }
 
-interface IRedeemClaimById is IClaimRequestEvents {
+interface IRedeemClaimById {
     function claimRedeem(uint256 requestId, uint256 shares, address receiver, address controller)
         external returns (uint256 assets);
 }
@@ -43,7 +39,7 @@ A vault MAY support either claim interface or both. For each one it advertises, 
 | Deposit | `0xce3bbe50` | `0x51a2a29c` | `claimableDepositRequest(requestId, controller)` in assets |
 | Redemption | `0x620ee8e4` | `0x98d00408` | `claimableRedeemRequest(requestId, controller)` in shares |
 
-For each flow, `supportsInterface` MUST return true for the additional interface if and only if the vault supports all the rules below for that flow. Each additional ID is the selector of one function. There is no combined ID. The existing interface IDs are unchanged. A vault using the ERC-7540 zero-ID convention MUST NOT advertise either additional interface.
+For each flow, `supportsInterface` MUST return true for the additional interface if and only if the vault supports all the rules below for that flow. Each additional ID is the selector of one function. These IDs indicate scoped settlement support only. Clients MUST NOT infer a request ID event or log order from either ID. There is no combined ID. The existing interface IDs are unchanged. A vault using the ERC-7540 zero-ID convention MUST NOT advertise either additional interface.
 
 A client acting on an instruction to spend from a particular ID MUST NOT silently retry through an unscoped function if discovery or execution fails.
 
@@ -61,7 +57,7 @@ The vault MUST treat `requestId` and `n` as literal unsigned 256-bit integers. I
 
 ### Settlement
 
-The vault MUST apply the selected position's ordinary settlement terms, including fees, rounding and restrictions. A vault MAY require the entire currently claimable balance, in which case it MUST revert unless `n == q`. When the full balance is otherwise payable, the vault MUST allow it to be claimed by ID even if the ordinary claim function would choose a different ID first.
+The vault MUST apply the selected position's ordinary settlement terms, including fees, rounding and restrictions on the receiver. The call MUST revert if the specified receiver is ineligible. The vault MUST NOT substitute a different receiver. A vault MAY require the entire currently claimable balance, in which case it MUST revert unless `n == q`. When the full balance is otherwise payable, the vault MUST allow it to be claimed by ID even if the ordinary claim function would choose a different ID first.
 
 On success the vault MUST debit exactly `n` from this position and no other. The debit changes `q` to `q - n`. The vault MUST account for the debit on every path that spends the same balance, including ordinary claims. The claim itself MUST NOT consume pending balances, initiate a new request, or collect the input tokens again. Separate fulfillment and claim operations in the same transaction are accounted for separately.
 
@@ -79,9 +75,7 @@ For each successful call the vault MUST emit exactly one corresponding [ERC-4626
 | `claimDeposit` | `Deposit(controller, receiver, assets, shares)` |
 | `claimRedeem` | `Withdraw(msg.sender, receiver, controller, assets, shares)` |
 
-The very next log in the transaction receipt MUST be `ClaimRequestId(requestId)` from the same vault. The vault MUST emit this log exactly once per successful scoped claim and MUST NOT use it for other operations. The vault MUST NOT make an external call between the two emissions.
-
-To attribute a settlement, a consumer MUST verify that the immediately preceding log in the same unfiltered receipt is a `Deposit` or `Withdraw` emitted by that vault. It MUST NOT infer the ID of an untagged settlement from a nearby tagged one.
+This extension requires no additional event and imposes no adjacency rule. Vaults MAY retain their own claim events. Consumers MUST NOT count multiple representations of the same settlement as separate credits.
 
 ## Rationale
 
@@ -89,9 +83,11 @@ To attribute a settlement, a consumer MUST verify that the immediately preceding
 
 Suppose 30 shares are ready when the controller prepares a redemption and another 20 become ready before execution. A function that takes only an ID can sweep 50. The exact-input call spends 30 or reverts. The two inputs use the units already returned by the per-ID getters, so a client need not invert a conversion or ask for an asynchronous preview.
 
-### Why place the ID in a separate log?
+### Why separate selection from indexing?
 
-The ERC-4626 `Deposit` and `Withdraw` events have no request ID. A single indexed ID alongside the settlement event keeps the amounts in one place. This costs one additional log and requires control over event ordering. In a batch, matching by amount, address or transaction hash alone is ambiguous. The next-log rule also works when a contract makes several claims in one call.
+A wallet needs a guarantee before signing that the vault will charge only the selected position. An indexer needs evidence after settlement. A native event may answer the second question even when the caller had no choice of ID. Conversely, a call can debit the right ID while leaving it out of the logs.
+
+The [original discussion](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996) proposed an adjacent marker. [Carlos (Zealynx)](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/2) pointed out that Plether already identifies the epoch. Requiring another log would impose a cost and could displace an existing event. A generic receipt-only indexer still cannot assign IDs from standard settlement logs alone in every batch. This proposal deliberately leaves that question open.
 
 ### Why allow whole-balance claims?
 
@@ -99,15 +95,15 @@ A vault may calculate fees or distribute a rounding remainder only once per posi
 
 ## Backwards Compatibility
 
-The ordinary claim functions keep their selection rules. They see the same remaining balances as the new functions. This proposal changes neither request creation nor the existing preview and limit functions. A vault that aggregates every request under ID zero gains no selection capability. A vault committed to strict claim ordering can omit the extension. Existing functions with matching signatures can opt in after satisfying the behavioral and receipt requirements.
+The ordinary claim functions keep their selection rules. They see the same remaining balances as the new functions. This proposal changes neither request creation nor the existing preview and limit functions. A vault that aggregates every request under ID zero gains no selection capability. A vault committed to strict claim ordering can omit the extension. Existing functions with matching signatures can opt in after satisfying the behavioral, settlement and discovery requirements. A signature by itself gives no assurance about those rules.
 
 ### Existing claim events
 
-Some vaults already emit a self-contained claim event with the request ID and amounts. A consumer can decode that event by vault address, signature and indexed fields without consulting a neighboring log. Count one event family for each claim history. A settlement and its claim event describe the same credit.
+For a vault that already reports the ID, choose a single documented event stream for the fields needed. In [Plether](./examples/plether/README.md), two events describe each credit. Reading either stream preserves repeated claims on one epoch. Summing both doubles the amount. Deduplicating by epoch loses legitimate payments.
 
-Consider a vault that emits `Deposit → A → B`, where A and B are existing claim events. Inserting a marker after `Deposit` could break a consumer that expects A there. Appending a new self-contained event after B preserves the existing sequence. Appending `ClaimRequestId` there, however, produces an invalid pair. A decoder must never scan back over A and B to find a settlement.
+### Migration from the discussion draft
 
-If the existing sequence must remain intact, retain it on that path and leave the corresponding extension unadvertised. A separate receipt format carrying its own amounts and ID would need distinct discovery semantics. See the [worked example](./PRIOR-ART.md#existing-claim-events).
+The [earlier draft](https://github.com/jiguanding/vault-request-claims/blob/dd1a272a939a805f329a2e616cd8cb4a1e06ff66/WORKING-PAPER.md#receipt) required an adjacent marker. The function selectors are unchanged because ERC-165 excludes events. A client written against that draft must check its vault's receipt convention separately before using the [experimental decoder](./vectors/README.md#receipt-conventions). Without a known mapping, leave the ID unresolved. No new receipt interface is assigned here.
 
 ## Test Cases
 
@@ -125,17 +121,17 @@ Each row starts afresh. Controller `C` has 40 units at ID 7 and the listed balan
 
 If another claim has already taken 30 units from the 40 at ID 9, an ordinary claim for the remaining 50 across both IDs can spend 40 and 10 in a vault that aggregates them. No further scoped claim against either ID can succeed without a new allocation.
 
-The operator redemption produces `Withdraw(O, R, C, 45, 30)` immediately followed by `ClaimRequestId(9)`. In a fresh deposit example, claim 30 from ID 9 and then 30 from ID 7 for the same receiver in one transaction. Both `Deposit(C, R, 30, 30)` logs are identical. Their respective next logs carry 9 and 7.
+The operator redemption produces `Withdraw(O, R, C, 45, 30)`. Repeat the deposit case with the same starting state, first with only the settlement event and then with a request marker. Both must debit 30 from ID 9, leave ID 7 untouched and deliver the same shares. Run the same comparison for redemption. The [portable cases](./vectors/README.md) separate balance checks from optional marker checks.
 
 ## Security Considerations
 
-An operator can direct proceeds to a different receiver. A token allowance or approval to initiate a request does not authorize a claim. A controller granting operator rights should account for every position the operator can reach.
+Where the host permits, an operator can direct proceeds to a different receiver. A token allowance or approval to initiate a request does not authorize a claim. A controller granting operator rights should account for every position the operator can reach.
 
 The amount limits input. It does not lock a rate, guarantee minimum proceeds or identify a particular installment. A later allocation to the same key can make identical calldata valid again. A contract requiring a minimum can check the return value and revert in the same transaction. Signed instructions need their own replay protection and expiry.
 
 A vault should reserve the selected balance before calling out and protect all claim paths that spend it. Otherwise a callback could reach the same balance through an ordinary claim. A residual balance that rounds to zero cannot be cleared through this extension. Vaults should explain any separate procedure for such balances.
 
-An interface response and a pair of logs are assertions by the vault. A ledger check can catch a wrong debit even when the pair identifies the intended position. Consumers still need to assess the implementation. They should retain the chain, vault, flow and controller with the request ID. A receipt log's position distinguishes repeated claims on the same key.
+An interface response and the emitted logs are assertions by the vault. A ledger check can catch a wrong debit even when a log identifies the intended position. Consumers still need to assess the implementation. They should retain the chain, vault, flow and controller with the request ID. A receipt log's position distinguishes repeated claims on the same key.
 
 ## Copyright
 

@@ -1,0 +1,9 @@
+test_exactThenRemainderOnLaterEpoch()
+Selected calls and claim events from the local Forge trace (-vvvv). Other lines omitted.
+
+    ├─ [144360] TrancheVault::claimDeposit(474872 [4.748e5], 30000000 [3e7], 0x00000000000000000000000000000000000A11cE, 0x00000000000000000000000000000000000A11cE)
+    │   ├─ emit DepositSharesClaimed(controller: 0x00000000000000000000000000000000000A11cE, epochId: 474872 [4.748e5], assets: 30000000 [3e7], shares: 30000000000 [3e10])
+    │   ├─ emit AsyncDepositSharesClaimed(controller: 0x00000000000000000000000000000000000A11cE, receiver: 0x00000000000000000000000000000000000A11cE, epochId: 474872 [4.748e5], assets: 30000000 [3e7], shares: 30000000000 [3e10])
+    ├─ [22210] TrancheVault::claimDepositShares(474872 [4.748e5])
+    │   ├─ emit DepositSharesClaimed(controller: 0x00000000000000000000000000000000000A11cE, epochId: 474872 [4.748e5], assets: 70000000 [7e7], shares: 70000000000 [7e10])
+    │   ├─ emit AsyncDepositSharesClaimed(controller: 0x00000000000000000000000000000000000A11cE, receiver: 0x00000000000000000000000000000000000A11cE, epochId: 474872 [4.748e5], assets: 70000000 [7e7], shares: 70000000000 [7e10])
