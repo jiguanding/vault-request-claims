@@ -92,6 +92,18 @@ abstract contract Fixture {
         pending[dep][id][c] -= n;
         _credit(dep, id, c, n);
     }
+    // Two-controller fixture only. Release an exact fraction of each pending balance together.
+    function releasePair(bool dep, uint256 id, address[2] calldata holders, uint256 divisor) external {
+        require(holders[0] != holders[1] && divisor > 0);
+        for (uint256 i; i < 2; ++i) {
+            address c = holders[i];
+            uint256 rest = pending[dep][id][c];
+            require(rest > 0 && rest % divisor == 0);
+            uint256 amount = rest / divisor;
+            pending[dep][id][c] = rest - amount;
+            _credit(dep, id, c, amount);
+        }
+    }
     function pendingDepositRequest(uint256 id, address c) external view returns (uint256) {
         return pending[true][id][c];
     }

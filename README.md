@@ -70,11 +70,16 @@ A vault has to implement only the direction it advertises. Start with the [inter
 
 These are local teaching fixtures. They include unrestricted setup functions, a synthetic unit price in the round trip, and a history scan for the ordinary path. They are unsuitable for real assets. The tests cover the proposed extension and selected interactions with the base interfaces. They do not certify a vault or establish third-party adoption.
 
+## What a wallet can infer from the interface
+
+Two vaults can both let a wallet select ID 9. If the wallet asks for 30 and a new allocation raises the balance from 30 to 50, one can pay 30 and the other can revert. Neither can take 50. [The allocation change test](./test/claims.test.mjs#L161-L174) exercises both policies. [The allocation check](./lib/rounds.mjs) follows two controllers through two fulfillment rounds in both flows on EthereumJS and Anvil.
+
 ## Questions for implementers
 
-1. Can you reproduce [the two-vault results](./examples/batch.md) with a different caller or vault? Which claim remains after the second call fails?
-2. In your vault, can one controller hold two independently payable nonzero IDs at the same time? What chooses the next one today?
-3. Does a claim event already identify the request? If so, which fields do consumers use? Would you need a separate, common receipt format even if your wallet could already select the ID? See the [compatibility example](./PRIOR-ART.md#existing-claim-events).
+1. Would your wallet need to discover partial-claim support separately, or is an exact input with a possible revert sufficient? What would the wallet do differently before signing?
+2. Can you reproduce [the two-vault results](./examples/batch.md) with a different caller or vault? Which claim remains after the second call fails?
+3. In your vault, can one controller hold two independently payable nonzero IDs at the same time? What chooses the next one today?
+4. Does a claim event already identify the request? If so, which fields do consumers use? Would you need a separate, common receipt format even if your wallet could already select the ID? See the [compatibility example](./PRIOR-ART.md#existing-claim-events).
 
 ## License
 

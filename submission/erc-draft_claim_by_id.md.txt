@@ -12,7 +12,7 @@ requires: 165, 4626, 7540, 7575
 
 ## Abstract
 
-An [ERC-7540](./eip-7540.md) vault can report a claimable balance for each request ID. Its ordinary claim functions leave the choice of ID to the vault. This extension lets a controller or its operator specify a nonzero ID and an exact input amount. Each call spends that amount from the selected position or reverts. Vaults advertise support separately for deposits and redemptions.
+An [ERC-7540](./eip-7540.md) vault reports the claimable balance for a request ID and controller. Its ordinary claim functions leave the choice of ID to the vault. This extension lets a controller or its operator specify a nonzero ID and an exact input amount. A successful call spends exactly that amount from the selected position. If the position falls short, the call reverts even when another position could cover the difference. Vaults advertise deposit and redemption support separately.
 
 ## Motivation
 
@@ -53,7 +53,9 @@ Clients MUST NOT infer partial-claim support, a request ID event, log order or b
 
 ### Selection and authority
 
-The position key is `(vault, flow, controller, requestId)`. It includes all fungible requests at that key. The input `n` is measured in assets for deposits and shares for redemptions. Let `q` be the amount the corresponding getter would report when the vault evaluates the claim, after any separate fulfillment and before any debit for this call. A controller-wide limit or an earlier quote cannot substitute for `q`.
+A position is identified by `(vault, flow, controller, requestId)`. Requests at that key are fungible. The caller cannot select an individual submission within a position. The fulfillment and exchange rate rules of ERC-7540 continue to apply across controllers sharing a nonzero ID in the same flow.
+
+The input `n` is measured in assets for deposits and shares for redemptions. Let `q` be the amount the corresponding getter would return for the selected ID and controller at execution, after any separate fulfillment and immediately before the debit. The vault MUST exclude pending amounts from `q`. The vault MUST NOT substitute a controller-wide limit such as `maxDeposit` or `maxRedeem` for this per-position check.
 
 A call MUST revert if any of the following holds.
 
@@ -67,9 +69,13 @@ The vault MUST treat `requestId` and `n` as literal unsigned 256-bit integers. I
 
 The vault MUST apply the selected position's settlement terms, including fees, rounding and receiver restrictions. If the receiver is ineligible, the call MUST revert. The vault MUST NOT substitute another receiver.
 
-A vault MAY require the entire claimable balance. In that case it MUST revert unless `n == q`. If the full balance is otherwise payable, the vault MUST permit a full claim even when an ordinary claim would select another ID first. No ordering of IDs is implied by their numeric values.
+A vault MAY restrict partial claims. A vault requiring the whole balance MUST revert unless `n == q`. Here the whole balance means all currently claimable input at the selected position, even if some input is still pending.
 
-On success the vault MUST debit exactly `n` from this position and no other. The debit changes `q` to `q - n`. The vault MUST account for the debit on every path that spends the same balance, including ordinary claims. The claim itself MUST NOT consume pending balances, initiate a new request, or collect the input tokens again. Separate fulfillment and claim operations in the same transaction are accounted for separately.
+For an authorized caller and eligible receiver, the vault MUST settle the full positive balance if its settlement terms and applicable vault limits permit the claim and the output is positive. The vault MUST NOT require another position to be claimed first merely because an ordinary claim would select it. Numeric IDs imply no ordering.
+
+On success the vault MUST debit exactly `n` from this position and no other. All paths that spend this balance MUST reflect the same debit. In the absence of other state changes, the corresponding getter MUST return `q - n` immediately after the call. An ordinary claim MUST also reduce the balance available through these interfaces by the amount it consumes from that key.
+
+The claim itself MUST NOT consume pending balances, initiate a new request, or collect the input tokens again. Separate fulfillment and claim operations in the same transaction are accounted for separately.
 
 * `claimDeposit` MUST deliver the shares due for `assets` to `receiver` and return the number of shares delivered.
 * `claimRedeem` MUST deliver the assets due for `shares` to `receiver` and return the number of assets delivered. The input shares MUST have been burned by completion of the claim. Shares burned earlier in the request lifecycle MUST NOT be burned again.
@@ -89,6 +95,8 @@ For each successful call the vault MUST emit exactly one corresponding [ERC-4626
 | `claimDeposit` | `Deposit(controller, receiver, assets, shares)` |
 | `claimRedeem` | `Withdraw(msg.sender, receiver, controller, assets, shares)` |
 
+For an operator deposit, the first `Deposit` argument is the controller, even when a different address funded the request. For an operator redemption, the first `Withdraw` argument is the operator. The receiver is the second argument in both cases.
+
 This extension requires no additional event and imposes no adjacency rule. Vaults MAY retain their own claim events. Consumers MUST NOT count multiple representations of the same settlement as separate credits.
 
 ## Rationale
@@ -96,6 +104,10 @@ This extension requires no additional event and imposes no adjacency rule. Vault
 ### Why specify an amount?
 
 Suppose 30 shares are ready when the controller prepares a redemption and another 20 become ready before execution. A function that takes only an ID can sweep 50. The exact-input call spends 30 or reverts. The two inputs use the units already returned by the per-ID getters, so a client need not invert a conversion or ask for an asynchronous preview.
+
+### Why use a separate interface for each flow?
+
+A vault may accept asynchronous deposits and synchronous redemptions, or the reverse. Advertising the two selectors independently lets a wallet choose the appropriate entry point without probing it with a state-changing call. The interface identifies a debit rule. It does not quote proceeds or indicate which fractions of a position the vault can settle.
 
 ### Why separate selection from indexing?
 
@@ -105,24 +117,24 @@ An adjacent marker would impose an extra log and could disrupt an existing seque
 
 ### Why allow whole-balance claims?
 
-A vault may calculate fees or distribute a rounding remainder only once per position. It can support selection without defining how to split that amount. The caller can request the balance it read and handle a revert if that balance changed.
+Fulfillment determines how much becomes claimable. A claim determines how much the caller spends. A vault can allocate half of each request pro rata yet require a controller to take all of that allocation at once. Sharing a discovery ID across both claim policies lets a caller request the full amount it observed. If another allocation arrives first, a whole-balance vault reverts and a vault accepting that partial amount still spends only the requested input.
 
 ## Backwards Compatibility
 
-The ordinary claim functions keep their selection rules. They see the same remaining balances as the new functions. This proposal changes neither request creation nor the existing preview and limit functions. A vault that aggregates every request under ID zero gains no selection capability. A vault committed to strict claim ordering can omit the extension. Existing functions with matching signatures can opt in after satisfying the behavioral, settlement and discovery requirements. A signature by itself gives no assurance about those rules.
+The ordinary claim functions keep their selection rules. They see the same remaining balances as the new functions. This proposal changes neither request creation nor the existing preview and limit functions. A vault that aggregates every request under ID zero gains no selection capability. A vault committed to strict claim ordering can omit the extension. A four-argument function with the same selector can predate this extension. Clients cannot infer conformance from its presence. Implementers should check shortfall handling, event arguments and debits shared with ordinary claims before advertising support.
 
 A vault may emit more than one native event for the same credit. Indexers can use a single documented event stream and retain each occurrence. Deduplicating by request ID loses repeated payments on one position.
 
 ## Test Cases
 
-Each row starts afresh. Controller `C` has 40 units at ID 7 and the listed balance at ID 9 in the tested flow. There are no other changes during the call. Output is one for one unless stated. Successful calls pay `R`. A failed call leaves both balances unchanged and emits no logs.
+Each row starts afresh. Controller `C` has 40 input units at ID 7 and the listed balance at ID 9. Assume an eligible receiver `R`, no other limits or state changes, and one output unit per input unit unless stated. Partial claims are allowed unless the row requires the whole balance. Operator `O` is approved unless revoked. A failed call leaves both balances unchanged and emits no logs.
 
 | Operation at ID 9 | Claimable at execution | Expected result | Remaining at IDs 7, 9 |
 | --- | --- | --- | --- |
-| Deposit 30, partial claims allowed | 40 assets | 30 shares | 40, 10 |
+| Deposit 30 | 40 assets | 30 shares | 40, 10 |
 | Redeem 30 as operator `O` at 3 assets per 2 shares | 40 shares | 45 assets | 40, 10 |
 | Deposit 30, another 20 pending | 10 assets | Revert | 40, 10 |
-| Deposit 30 after a second allocation of 20 | 50 assets | 30 shares if partial claims allowed | 40, 20 |
+| Deposit 30 after a second allocation of 20 | 50 assets | 30 shares | 40, 20 |
 | Redeem 30 after the same increase, whole balance required | 50 shares | Revert | 40, 50 |
 | Redeem 40 after `C` revokes `O`, called by `O` | 40 shares | Revert | 40, 40 |
 | Redeem 1 at 1 asset per 3 shares, rounded down | 40 shares | Revert | 40, 40 |
@@ -130,6 +142,19 @@ Each row starts afresh. Controller `C` has 40 units at ID 7 and the listed balan
 If another claim has already taken 30 units from the 40 at ID 9, an ordinary claim for the remaining 50 across both IDs can spend 40 and 10 in a vault that aggregates them. No further scoped claim against either ID can succeed without a new allocation.
 
 The operator redemption produces `Withdraw(O, R, C, 45, 30)`. A deposit made by the same operator for 30 assets at one share per asset produces `Deposit(C, R, 30, 30)`.
+
+### Same ID, different positions
+
+In each flow, give `C` 40 input units at ID 7 and 40 at ID 9. Give another controller `D` 40 at ID 9. ID 7 pays one output unit per input unit. ID 9 pays three for every two. An approved operator requests 30 at ID 9 for `C`, payable to `R`.
+
+* With partial claims enabled, expect 45 output units and 10 remaining. Claiming the remaining 10 pays 15.
+* With whole-balance claims required, expect the first call to revert. Requesting 40 instead pays 60.
+
+In both cases, the balance at ID 7, the balance of `D` and the opposite flow remain unchanged. Both policies can advertise the same interface for this flow. Run the example independently for deposits (assets in, shares out) and redemptions (shares in, assets out).
+
+### Claim between two allocations
+
+At ID 9, `C` and `D` have 60 and 120 pending input units respectively. Both receive a 50% allocation. Even under a whole-balance policy, `C` can claim 30 while the other 30 are pending. After the remaining inputs become claimable, `C` has 30 available and `D` has 120. A claim of 60 by `C` reverts. Full claims of 120 by `D` and 30 by `C` succeed.
 
 ### Shortfall at a later position
 
@@ -151,13 +176,13 @@ Run once with deposit inputs in assets and again with redemption inputs in share
 
 For all-or-nothing execution, the caller should propagate failures to the call enclosing the entire batch. Reverting a batch cannot undo a claim in an earlier transaction.
 
-Before requesting a signature, a wallet should warn the user if some claims can settle while others fail. A successful outer transaction alone does not establish that every claim settled. The wallet should check each outcome before retrying. Repeating the full batch could spend a new allocation at a position already claimed.
+Before requesting a signature, a wallet should warn the user if some claims can settle while others fail. A successful outer transaction alone does not establish that every claim settled. The wallet should check each outcome before retrying. A claimable balance is not a record of execution. For example, a request for 60 can make 30 claimable twice. After the first 30 are claimed and the next 30 become claimable, the same call data can settle again. A wallet should reconcile the earlier transaction before resubmitting an instruction.
 
 Where the host permits, an operator can direct proceeds to a different receiver. A token allowance or approval to initiate a request does not authorize a claim. A controller granting operator rights should account for every position the operator can reach.
 
-An exact input does not guarantee a minimum output. A contract requiring a minimum can check the return value and revert in the same transaction. Signed instructions need their own replay protection and expiry.
+A preflight read reserves no balance. An exact input does not guarantee a minimum output. A contract requiring a minimum can check the return value and revert in the same transaction. Signed instructions need their own replay protection and expiry.
 
-A vault should reserve the selected balance before calling out and protect all claim paths that spend it. Otherwise a callback could reach the same balance through an ordinary claim. A residual balance that rounds to zero cannot be cleared through this extension. Vaults should explain any separate procedure for such balances.
+A vault should reserve the selected balance before any external interaction during settlement and protect all claim paths that spend it. Otherwise a callback could reach the same balance through an ordinary claim. A residual balance that rounds to zero cannot be cleared through this extension. Vaults should explain any separate procedure for such balances.
 
 An interface response and the emitted logs are assertions by the vault. A ledger check can catch a wrong debit even when a log identifies the intended position. Consumers still need to assess the implementation. They should retain the chain, vault, flow and controller with the request ID. A receipt log's position distinguishes repeated claims on the same key.
 

@@ -7,6 +7,7 @@ import { cases, runCase } from '../lib/vectors.mjs'
 import { readPairs } from '../lib/claims.mjs'
 import { pairCases, checkPair } from '../lib/batch.mjs'
 import { checkLimit, checkEnvelope } from '../lib/wallet.mjs'
+import { checkRounds } from '../lib/rounds.mjs'
 import { lifecycle } from '../lib/lifecycle.mjs'
 
 // Start a disposable local node, use only its unlocked development accounts, and discard startup output.
@@ -167,6 +168,13 @@ try {
     const envelope = await deploy(artifacts().BatchEnvelope)
     await checkEnvelope(dep, await create('BalanceVault'), await create('BalanceVault'), envelope, F)
     console.log(dep ? 'deposit' : 'redeem', 'per-ID limit and parent rollback checks passed')
+  }
+
+  for (const dep of [true, false]) {
+    for (const kind of ['BalanceVault', 'CursorVault']) {
+      await checkRounds(dep, { ...(await create(kind)), D: F })
+      console.log(dep ? 'deposit' : 'redeem', kind, 'two-controller allocations matched')
+    }
   }
 
   // Same claim path, with and without the optional receipt marker.
