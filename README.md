@@ -47,7 +47,7 @@ npm test
 npm run controls
 ```
 
-The suite compiles local Solidity with solc 0.8.30, optimizer 200, Cancun. It executes on EthereumJS VM. The controls compare two deliberate mistakes with a valid claim that emits no marker. With Foundry Anvil on the path, `npm run anvil` also runs the portable cases, a complete round trip, the batched receipt check and the two-vault cases against a fresh loopback-only instance. It shuts the instance down afterwards.
+The core suite compiles local Solidity with solc 0.8.30, optimizer 200, Cancun. It executes on EthereumJS VM. The controls compare two deliberate mistakes with a valid claim that emits no marker. With Foundry Anvil on the path, `npm run anvil` also runs the portable cases, a complete round trip, the batched receipt check and the two-vault cases against a fresh loopback-only instance. It shuts the instance down afterwards.
 
 ## Integration surface
 
@@ -68,6 +68,7 @@ A vault has to implement only the direction it advertises. Start with the [inter
 * Start with [the portable cases](./vectors/README.md). Compare the target key, the other key, the receiver's balance and the receipt. A matching return value alone misses the motivating failure.
 * [BalanceVault and CursorVault](./test/fixtures/Vaults.sol) inject pre-claim balances. They exercise partial and whole-balance policies with different ledger layouts. Their base discovery responses are test doubles.
 * [UnitVault](./test/fixtures/UnitVault.sol) starts with a local test asset and exercises requests, escrow, partial fulfillment and both claim paths. [The round trip](./lib/lifecycle.mjs) distinguishes the original owner, controller, operator and receiver.
+* [A strategy on the OpenZeppelin ERC7540 base](./examples/openzeppelin/README.md) uses inherited authorization, token custody and settlement events. The same 15 cases exercise direct and escrow custody in EthereumJS and Anvil. The new claim methods are local to this experiment.
 * [The contract controller](./test/fixtures/Controller.sol) demonstrates a minimum-output check, two claims in one transaction and a checked ordinary claim.
 
 These are local teaching fixtures. They include unrestricted setup functions, a synthetic unit price in the round trip, and a history scan for the ordinary path. They are unsuitable for real assets. The tests cover the proposed extension and selected interactions with the base interfaces. They do not certify a vault or establish third-party adoption.
