@@ -1,12 +1,17 @@
-# Submission candidate
+# Submission record
 
-[Read the paper](../WORKING-PAPER.md) · [Unnumbered Markdown source](./erc-draft_claim_by_id.md.txt) · [Proposed PR description](./PR.md) · [Forum discussion](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996)
+[Live PR #2456](https://github.com/ethereum/ERCs/pull/2456) · [Initial file](https://github.com/jiguanding/ERCs/blob/1809194d0b671fc07bfbb44ef0828affd4bf13f3/ERCS/erc-9999.md) · [Opening description](./PR.md) · [Forum discussion](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996)
 
-This is a working paper. It has no assigned ERC number. The template's Draft field is intended for a future submission. The [ERC repository](https://github.com/ethereum/ERCs) calls for prior discussion and consensus. The open question for wallet implementers is whether per-call selection is sufficient across both partial and whole-balance vaults.
+Guanding Ji opened the proposal on 30 December 2026. No ERC number has been assigned. The opening file uses `9999` as a placeholder. The `Draft` field records the proposed status. The editor controls number assignment and the [creation date follows that assignment](https://eips.ethereum.org/EIPS/eip-1#created-header).
 
-## Editorial checks
+## What to review
 
-* The [manuscript test](../test/manuscript.test.mjs) compares the body with the working paper, checks the Solidity interfaces and verifies the discovery table.
-* The text uses [the upstream template](https://github.com/ethereum/ERCs/blob/4b3bed08c7fdedad5fb4791d0f92e86dd2e5f0cd/erc-template.md). The numbered version was simulated locally with eipw 0.11.0, the [upstream configuration](https://github.com/ethereum/ERCs/blob/4b3bed08c7fdedad5fb4791d0f92e86dd2e5f0cd/config/eipw.toml) and the four referenced ERCs. The unnumbered candidate reports a missing eip header. With a temporary number used only for the simulation, all 51 configured lints passed locally. This check does not cover the upstream site build.
-* The extra `.txt` suffix preserves the literal front matter and relative links for the destination repository. Copy the source to `ERCS/erc-draft_claim_by_id.md` in a clean checkout of `ethereum/ERCs`. Include only that file in a new proposal PR. Keep the fixtures, review history and integration notes here.
-* The preparation date is provisional. Once an editor assigns a number, follow [EIP-1](https://eips.ethereum.org/EIPS/eip-1#created-header) for the date, add the assigned number, rename the file and rerun upstream checks.
+* [Exact debit and whole-balance policies](../WORKING-PAPER.md#settlement). A new allocation between signing and execution can change the balance. A vault can refuse the old instruction but cannot enlarge it. [Would a wallet need separate discovery of partial claims?](https://github.com/jiguanding/vault-request-claims/issues/1#issuecomment-8225185233)
+* [Two-vault reproduction](../examples/batch.md). An outer caller can propagate or catch the same failure. Only the first policy rolls back the earlier claim when the second fails.
+* [Implementation comparisons](../PRIOR-ART.md). Existing signatures, per-controller queues and native events answer different integration questions.
+
+## What was checked at submission
+
+The [unnumbered source](./erc-draft_claim_by_id.md.txt) preserves the relative links expected by the upstream repository. The opening file adds `eip: 9999`. The [manuscript test](../test/manuscript.test.mjs) compares the body with the [working paper](../WORKING-PAPER.md), checks the Solidity interfaces and verifies the discovery table.
+
+[Local-fixture CI](https://github.com/jiguanding/vault-request-claims/actions/runs/52777166767) ran the executable examples. The [upstream checks](https://github.com/ethereum/ERCs/actions/runs/52777568638) cover the submitted text and site build. Neither run establishes independent implementation or adoption.

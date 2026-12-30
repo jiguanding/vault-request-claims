@@ -1,6 +1,8 @@
 # Asynchronous Vault Claims by Request ID
 
-**Working paper for discussion.** No number has been assigned.
+**[Submitted to ethereum/ERCs in PR #2456](https://github.com/ethereum/ERCs/pull/2456).** Awaiting an editor-assigned number. The temporary value in the file is a placeholder.
+
+[For wallet implementers](https://github.com/jiguanding/vault-request-claims/issues/1#issuecomment-8225185233) · If a vault accepts only the entire claimable balance, would a wallet need to discover that restriction separately?
 
 [Candidate text](./WORKING-PAPER.md) · [Submission materials](./submission/README.md) · [Two-vault reproduction](./examples/batch.md) · [CI runs](https://github.com/jiguanding/vault-request-claims/actions/workflows/claims.yml)
 

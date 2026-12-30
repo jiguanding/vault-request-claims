@@ -1,6 +1,6 @@
 # Asynchronous Vault Claims by Request ID
 
-Working paper for discussion · No ERC number assigned
+[Proposal under review in ethereum/ERCs #2456](https://github.com/ethereum/ERCs/pull/2456) · No ERC number assigned
 
 [The original thread](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996) asked how to recover an ID from a receipt. [Carlos (Zealynx)](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/2) pointed out that Plether already reports it. He then [suggested testing a shortfall and batch rollback](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/4) and later [supported the per-call guarantee and proposed a warning before signing](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/6). See the [executable checks](./examples/batch.md), [event compatibility notes](./PRIOR-ART.md#existing-claim-events) and [submission files](./submission/README.md).
 
