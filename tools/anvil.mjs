@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { artifacts, compilerVersion } from '../lib/build.mjs'
 import { cases, runCase } from '../lib/vectors.mjs'
 import { readPairs } from '../lib/claims.mjs'
+import { pairCases, checkPair } from '../lib/batch.mjs'
 import { lifecycle } from '../lib/lifecycle.mjs'
 
 // Start a disposable local node, use only its unlocked development accounts, and discard startup output.
@@ -97,6 +98,7 @@ try {
       return {
         ok,
         value,
+        result: raw,
         logs: receipt?.logs ?? [],
         gas: receipt ? Number(BigInt(receipt.gasUsed)) : null,
       }
@@ -150,6 +152,12 @@ try {
   assert.deepEqual(result.logs[1].topics, result.logs[4].topics)
   assert.equal(result.logs[1].data, result.logs[4].data)
   console.log('batch with two identical Deposit logs and IDs 9, 7 matched')
+
+  for (const row of pairCases) {
+    await checkPair(row, await create(row.a), await create(row.b), controller)
+    console.log(row.name, 'matched')
+  }
+  console.log(pairCases.length, 'two-vault cases passed')
 
   // Same claim path, with and without the optional receipt marker.
   for (const dep of [true, false]) {

@@ -18,6 +18,10 @@ At [Plether 5b84a82](https://github.com/Plether-Fi/plether-core/blob/5b84a82e819
 
 As [Nrknhackall observed in the integration discussion](https://github.com/Plether-Fi/plether-core/discussions/192#discussioncomment-20843391), an external indexer might depend on the existing order. Whether any do remains unknown. The revised proposal allows the existing sequence to remain intact. The [vault's discovery code](https://github.com/Plether-Fi/plether-core/blob/5b84a82e8197fa9ba98c39c07eeda4e48067c39f/packages/perps/src/TrancheVault.sol#L321-L330) uses broader interfaces. Matching function signatures alone do not establish support.
 
+### Reading receipts from the earlier experiment
+
+The [earlier paper](https://github.com/jiguanding/vault-request-claims/blob/dd1a272a939a805f329a2e616cd8cb4a1e06ff66/WORKING-PAPER.md#receipt) required an adjacent marker. Removing it leaves the function selectors unchanged because ERC-165 excludes events. Check the receipt convention separately before using the [experimental decoder](./vectors/README.md#receipt-conventions). Without a documented mapping, leave the ID unresolved.
+
 ## Where selection has little value
 
 [Centrifuge's base vault](https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/src/vaults/BaseVaults.sol#L23-L30) uses a zero request ID. A controller's aggregate balance has no second key to select. The [deposit](https://github.com/hopperlabsxyz/lagoon-v0/blob/eaf5681d10379f3a72634ef2a9a78f0a16cba2b6/src/v1.0.0/libraries/ERC7540Lib.sol#L628-L655) and [redemption](https://github.com/hopperlabsxyz/lagoon-v0/blob/eaf5681d10379f3a72634ef2a9a78f0a16cba2b6/src/v1.0.0/libraries/ERC7540Lib.sol#L781-L807) paths in this revision of Lagoon use a per-controller last ID. Distinct request numbers in a codebase do not establish that a controller can hold two independently claimable IDs. That question should be settled with maintainers before treating a project as a prospective implementer.

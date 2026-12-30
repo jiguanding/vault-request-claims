@@ -2,7 +2,9 @@
 
 **Working paper for discussion.** No number has been assigned.
 
-**Revision following [Carlos’s question](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/2).** The proposed interfaces specify which position a call spends. The earlier adjacent `ClaimRequestId` marker is now a separate experiment. Existing claim events can stay in place. [Four local tests on Plether](./examples/plether/README.md) compare queue order, exact input, a full claim and receiver policy.
+[Candidate text](./WORKING-PAPER.md) · [Submission materials](./submission/README.md) · [Two-vault reproduction](./examples/batch.md) · [CI runs](https://github.com/jiguanding/vault-request-claims/actions/workflows/claims.yml)
+
+[Carlos (Zealynx) suggested two checks](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/4). Can a short claim take the difference from the head? What survives a failed second claim? The [tests](./test/batch.test.mjs) distinguish a vault's exact debit from a caller's decision to revert the batch. [Plether at a fixed revision](./examples/plether/README.md) provides a separate test of the first question. Its native claim events can stay in place.
 
 A controller wants to claim 30 assets from request 9. Requests 7 and 9 each have 40 ready. Both pay one share per asset. With the same vault state, a wallet can see the following outcomes.
 
@@ -38,11 +40,12 @@ Use Node.js 22.13 or newer with npm. This repository contains no live endpoints 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
 npm run demo
+node --test test/batch.test.mjs
 npm test
 npm run controls
 ```
 
-The suite compiles local Solidity with solc 0.8.30, optimizer 200, Cancun. It executes on EthereumJS VM. The controls compare two deliberate mistakes with a valid claim that emits no marker. With Foundry Anvil on the path, `npm run anvil` also runs the portable cases, a complete round trip and the batched receipt check against a fresh loopback-only instance. It shuts the instance down afterwards.
+The suite compiles local Solidity with solc 0.8.30, optimizer 200, Cancun. It executes on EthereumJS VM. The controls compare two deliberate mistakes with a valid claim that emits no marker. With Foundry Anvil on the path, `npm run anvil` also runs the portable cases, a complete round trip, the batched receipt check and the two-vault cases against a fresh loopback-only instance. It shuts the instance down afterwards.
 
 ## Integration surface
 
@@ -69,8 +72,9 @@ These are local teaching fixtures. They include unrestricted setup functions, a 
 
 ## Questions for implementers
 
-1. In your vault, can one controller hold two independently payable nonzero IDs at the same time? What chooses the next one today?
-2. Does a claim event already identify the request? If so, which fields do consumers use? Would you need a separate, common receipt format even if your wallet could already select the ID? See the [compatibility example](./PRIOR-ART.md#existing-claim-events).
+1. Can you reproduce [the two-vault results](./examples/batch.md) with a different caller or vault? Which claim remains after the second call fails?
+2. In your vault, can one controller hold two independently payable nonzero IDs at the same time? What chooses the next one today?
+3. Does a claim event already identify the request? If so, which fields do consumers use? Would you need a separate, common receipt format even if your wallet could already select the ID? See the [compatibility example](./PRIOR-ART.md#existing-claim-events).
 
 ## License
 

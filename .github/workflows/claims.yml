@@ -1,0 +1,25 @@
+name: Claim conformance
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  claims:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run controls
+      - name: Replay on a disposable Anvil node
+        run: |
+          npm install --prefix "$RUNNER_TEMP/foundry" --ignore-scripts --no-audit --no-fund @foundry-rs/anvil-linux-amd64@1.7.1
+          ANVIL="$RUNNER_TEMP/foundry/node_modules/.bin/anvil" npm run anvil

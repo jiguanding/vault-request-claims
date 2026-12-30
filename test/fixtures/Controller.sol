@@ -8,7 +8,7 @@ interface IGeneric {
     function deposit(uint256 amount, address receiver, address controller) external returns (uint256);
 }
 
-/// Local contract controller. The two calls below share a single transaction receipt.
+/// Local contract controller. Test-only batch helpers for local fixtures.
 contract Controller {
     address immutable owner = msg.sender;
     modifier onlyOwner() {
@@ -18,6 +18,30 @@ contract Controller {
 
     function defaultDeposit(address vault, uint256 n, address to) external onlyOwner returns (uint256) {
         return IGeneric(vault).deposit(n, to, address(this));
+    }
+
+    error SecondFailed(bytes reason);
+
+    // Deliberately fixed IDs and first input. Never add outputs from distinct tokens.
+    function pair(
+        address a,
+        address b,
+        address to,
+        bool dep,
+        uint256 amountB,
+        bool keepFirst
+    ) external onlyOwner returns (bool secondOK, uint256 outA, uint256 outB) {
+        outA = dep
+            ? IDepositClaimById(a).claimDeposit(7, 30, to, address(this))
+            : IRedeemClaimById(a).claimRedeem(7, 30, to, address(this));
+
+        bytes memory input = dep
+            ? abi.encodeCall(IDepositClaimById.claimDeposit, (9, amountB, to, address(this)))
+            : abi.encodeCall(IRedeemClaimById.claimRedeem, (9, amountB, to, address(this)));
+        bytes memory result;
+        (secondOK, result) = b.call(input);
+        if (secondOK) outB = abi.decode(result, (uint256));
+        else if (!keepFirst) revert SecondFailed(result);
     }
 
     function twice(

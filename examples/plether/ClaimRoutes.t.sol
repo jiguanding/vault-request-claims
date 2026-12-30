@@ -66,6 +66,31 @@ contract ClaimRoutesTest is HousePoolAsyncTestBase {
         _remaining(head, later, LOT, LOT);
     }
 
+    function test_shortLaterEpochCannotBorrowFromHead() public {
+        (uint256 head, uint256 later) = _twoReady();
+        uint256 left = 10e6;
+        vm.prank(C);
+        juniorVault.claimDeposit(later, LOT - left, C, C);
+        _remaining(head, later, LOT, left);
+        uint256 beforeShares = juniorVault.balanceOf(C);
+        uint256 due = juniorVault.claimableDepositShares(later, C);
+        assertGt(due, 0);
+
+        vm.expectRevert(abi.encodeWithSignature(
+            "ERC4626ExceededMaxDeposit(address,uint256,uint256)", C, TAKE, left
+        ));
+        vm.prank(C);
+        juniorVault.claimDeposit(later, TAKE, C, C);
+        _remaining(head, later, LOT, left);
+        assertEq(juniorVault.balanceOf(C), beforeShares);
+        assertEq(juniorVault.claimableDepositShares(later, C), due);
+
+        vm.prank(C);
+        assertEq(juniorVault.claimDeposit(later, left, C, C), due);
+        _remaining(head, later, LOT, 0);
+        assertEq(juniorVault.balanceOf(C) - beforeShares, due);
+    }
+
     function test_exactThenRemainderOnLaterEpoch() public {
         (uint256 head, uint256 later) = _twoReady();
         uint256 beforeShares = juniorVault.balanceOf(C);
