@@ -8,10 +8,10 @@ From the repository root with Node.js 22.13 or newer, run the focused suite. It 
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-node --test test/batch.test.mjs
+node --test test/batch.test.mjs test/wallet-input.test.mjs
 ```
 
-Expect six single-vault checks and 24 two-vault checks. To repeat the 24 on a fresh local node with mined transactions, install Anvil and run `npm run anvil`. Both engines use the [same assertions](../lib/batch.mjs). Independent replication by another reviewer remains open.
+Expect 34 checks. Six cover single-vault shortfalls, 24 cover pairs of vaults and four cover wallet decisions. To repeat the 24 pair checks and the four wallet checks on a fresh local node with mined transactions, install Anvil and run `npm run anvil`. The two engines share the [pair assertions](../lib/batch.mjs) and [wallet assertions](../lib/wallet.mjs). Independent replication by another reviewer remains open.
 
 ## Can another ID make up the difference?
 
@@ -34,6 +34,20 @@ The [test controller](../test/fixtures/Controller.sol) calls two distinct vaults
 The [matrix](../test/batch.test.mjs) runs each row for deposits and redemptions with all four ordered pairs of the two local implementations. Each vault issues its own tokens. The receiver's balances are checked separately. The checks also cover pending balances, vault holdings, token supplies and settlement fields. The optional ID marker plays no part in these checks.
 
 In EthereumJS the strict path must report the controller's `SecondFailed` error. That distinguishes a failure on B from an unintended failure on A. The Anvil run checks the transaction status, logs and resulting balances. Its return tuple comes from a separate preflight call. An ordinary transaction receipt carries no return tuple.
+
+### What if a parent contract later reverts?
+
+In the [nested test](../test/wallet-input.test.mjs) a parent calls the controller in the second row. The controller catches B's failure and returns `(false, 30, 0)` to the parent. If the parent then reverts, A still has 30 and no logs survive. If the parent returns normally, the receiver keeps the 30 from A. EthereumJS checks the parent’s custom error, which carries the child's return values. Anvil checks mined status, balances and logs for both outcomes.
+
+## What to show before signing
+
+[The wallet discussion](https://github.com/jiguanding/vault-request-claims/issues/1#issuecomment-8216747920) suggests an all-or-nothing default. A wallet can adopt that default without adding a vault requirement. If the selected execution path can retain successful claims after another fails, disclose that possibility before requesting a signature. For example, “If the claim from B fails, the claim from A can still go through.”
+
+When building each call, read [`claimableDepositRequest(id, controller)`](https://eips.ethereum.org/EIPS/eip-7540#claimabledepositrequest) in assets or [`claimableRedeemRequest(id, controller)`](https://eips.ethereum.org/EIPS/eip-7540#claimableredeemrequest) in shares. Reading the balance does not reserve it or tell you whether the vault accepts partial claims.
+
+The ordinary limits [`maxDeposit`](https://eips.ethereum.org/EIPS/eip-4626#maxdeposit) and [`maxRedeem`](https://eips.ethereum.org/EIPS/eip-4626#maxredeem) take no request ID. In [UnitVault](../test/fixtures/UnitVault.sol) the ordinary limit is 110 while the selected ID has just 10. A selected claim for 30 fails in both directions. As a separate test control, an ordinary claim for 30 then succeeds against the head, leaving the selected 10 available. A wallet must never make that substitution without a new instruction.
+
+In [`wallet_sendCalls`](https://eips.ethereum.org/EIPS/eip-5792#wallet_sendcalls), `atomicRequired` applies to the calls submitted to the wallet. If the wallet receives one router call, check how the router handles failures inside that call. A successful transaction receipt alone cannot show that every claim settled. Reconcile the outcome of each claim before building a retry.
 
 ## Independent check
 

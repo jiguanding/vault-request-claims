@@ -99,3 +99,23 @@ contract Controller {
         require(v.claimableDepositRequest(id, address(this)) + n == beforeClaim);
     }
 }
+
+// Fixture only. The child always catches B's failure and returns to this parent.
+contract BatchEnvelope {
+    address private immutable owner = msg.sender;
+    Controller public immutable child = new Controller();
+
+    error RevertedAfterReturn(bool secondOK, uint256 outA, uint256 outB);
+
+    function run(
+        address a,
+        address b,
+        address to,
+        bool dep,
+        bool undo
+    ) external returns (bool secondOK, uint256 outA, uint256 outB) {
+        require(msg.sender == owner);
+        (secondOK, outA, outB) = child.pair(a, b, to, dep, 30, true);
+        if (undo) revert RevertedAfterReturn(secondOK, outA, outB);
+    }
+}

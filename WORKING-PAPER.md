@@ -2,7 +2,7 @@
 
 Working paper for discussion · No ERC number assigned
 
-[The original thread](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996) asked how to recover an ID from a receipt. [Carlos (Zealynx)](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/2) pointed out that Plether already reports it. He then [suggested testing a shortfall and batch rollback](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/4). See the [executable checks](./examples/batch.md), [event compatibility notes](./PRIOR-ART.md#existing-claim-events) and [submission files](./submission/README.md).
+[The original thread](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996) asked how to recover an ID from a receipt. [Carlos (Zealynx)](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/2) pointed out that Plether already reports it. He then [suggested testing a shortfall and batch rollback](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/4) and later [supported the per-call guarantee and proposed a warning before signing](https://ethereum-magicians.org/t/matching-erc-7540-claims-to-request-ids-in-a-batch/30996/6). See the [executable checks](./examples/batch.md), [event compatibility notes](./PRIOR-ART.md#existing-claim-events) and [submission files](./submission/README.md).
 
 ## Abstract
 
@@ -72,7 +72,7 @@ If the output is zero or the vault cannot complete settlement, the call MUST rev
 
 ### Composition
 
-The guarantee applies to one call. A revert in a later call leaves an earlier successful claim intact if the caller catches the failure and completes normally. Reverting the enclosing call that made both claims rolls back both, including their logs. This extension defines no batch entry point or failure policy for the enclosing call.
+The exact-input guarantee applies to each vault call. A batch can settle in part. If the caller catches a later claim's failure and all enclosing calls succeed, earlier successful claims remain settled. A revert of an enclosing call rolls back every claim within it, including its logs. This extension defines no batch entry point or batch failure policy.
 
 ### Receipt
 
@@ -143,7 +143,9 @@ Run once with deposit inputs in assets and again with redemption inputs in share
 
 ## Security Considerations
 
-An outer call can succeed even when an inner claim reverted. For all-or-nothing execution the caller should propagate failures through the call enclosing the entire batch. A wallet that allows partial completion should check each outcome before resubmitting any leg. A retry of the full batch could spend a new allocation at the first key. Reverting a batch cannot undo a claim in an earlier transaction.
+For all-or-nothing execution, the caller should propagate failures to the call enclosing the entire batch. Reverting a batch cannot undo a claim in an earlier transaction.
+
+Before requesting a signature, a wallet should warn the user if some claims can settle while others fail. A successful outer transaction alone does not establish that every claim settled. The wallet should check each outcome before retrying. Repeating the full batch could spend a new allocation at a position already claimed.
 
 Where the host permits, an operator can direct proceeds to a different receiver. A token allowance or approval to initiate a request does not authorize a claim. A controller granting operator rights should account for every position the operator can reach.
 
